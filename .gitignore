@@ -20,3 +20,6 @@ venv/
 # ОС/редакторы
 .DS_Store
 *.swp
+
+# LibreOffice lock
+.~lock.*#
