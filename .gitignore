@@ -1,0 +1,22 @@
+# Данные и артефакты (не в git)
+.pylibs/
+.hf_cache/
+data_*/
+runs/
+outputs/
+notebooks/.venv/
+*.pt
+*.pth
+*.onnx
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# ОС/редакторы
+.DS_Store
+*.swp

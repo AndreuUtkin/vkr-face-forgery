@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ВКР — мониторинг обучения</title>
+<style>
+  :root { --bg:#0e1117; --card:#161b22; --fg:#e6edf3; --mut:#8b949e; --acc:#58a6ff;
+          --ok:#3fb950; --warn:#d29922; --grid:#30363d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  header { padding:14px 20px; border-bottom:1px solid var(--grid);
+           display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  h1 { font-size:16px; margin:0; font-weight:600; }
+  .badge { padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+  .running { background:#0d2a17; color:var(--ok); }
+  .done { background:#0d2140; color:var(--acc); }
+  .err { background:#3d1418; color:#f85149; }
+  .mut { color:var(--mut); }
+  main { padding:16px 20px; display:grid; gap:16px;
+         grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--grid); border-radius:10px; padding:12px 14px; }
+  .card h2 { font-size:13px; margin:0 0 8px; color:var(--mut); font-weight:600;
+             text-transform:uppercase; letter-spacing:.04em; }
+  canvas { width:100%; height:220px; display:block; }
+  .kpis { display:flex; gap:22px; flex-wrap:wrap; }
+  .kpi b { display:block; font-size:20px; }
+  .kpi span { color:var(--mut); font-size:11px; text-transform:uppercase; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th,td { padding:6px 8px; text-align:right; border-bottom:1px solid var(--grid); }
+  th:first-child,td:first-child { text-align:left; }
+  th { color:var(--mut); font-weight:600; }
+  tr:last-child td { color:var(--acc); }
+  .foot { padding:8px 20px 24px; color:var(--mut); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Детектор поддельных лиц — обучение</h1>
+  <span id="badge" class="badge running">…</span>
+  <span class="mut">эпоха <b id="epoch">–</b></span>
+  <span class="mut">шаг <b id="step">–</b></span>
+  <span class="mut">best ROC AUC <b id="best">–</b></span>
+  <span class="mut" id="upd"></span>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Кривые (обновление каждые 3 c)</h2>
+    <canvas id="c1"></canvas>
+  </div>
+  <div class="card">
+    <h2>Последняя эпоха</h2>
+    <div class="kpis" id="kpis"></div>
+    <div style="margin-top:14px">
+      <table id="tbl"><thead><tr>
+        <th>эпоха</th><th>loss</th><th>roc_auc</th><th>acc</th><th>eer</th><th>f1</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+</main>
+<div class="foot">
+  Данные читаются из <code>metrics.csv</code> и <code>status.json</code> этого каталога.
+  Запуск: <code>python -m http.server 8000</code> в каталоге запуска, затем открыть
+  <code>dashboard.html</code>.
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+function parseCSV(text){
+  const lines = text.trim().split(/\r?\n/);
+  if(!lines.length) return [];
+  const head = lines[0].split(",");
+  return lines.slice(1).map(l=>{
+    const c = l.split(",");
+    const o={}; head.forEach((h,i)=>o[h]=c[i]);
+    return o;
+  }).filter(r=>r.epoch);
+}
+
+function drawChart(canvas, series, opts){
+  const dpr = window.devicePixelRatio||1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width*dpr; canvas.height = rect.height*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr,dpr);
+  const W=rect.width, H=rect.height, pad={l:44,r:10,t:10,b:22};
+  ctx.clearRect(0,0,W,H);
+  const all = series.flatMap(s=>s.data);
+  if(!all.length){ ctx.fillStyle="#8b949e"; ctx.fillText("нет данных",pad.l,H/2); return; }
+  let ymin=Math.min(...all), ymax=Math.max(...all);
+  if(ymin===ymax){ ymin-=1; ymax+=1; }
+  const padY=(ymax-ymin)*0.08; ymin-=padY; ymax+=padY;
+  const n = Math.max(...series.map(s=>s.data.length));
+  const X = i => pad.l + (n<=1?0:(i/(n-1))*(W-pad.l-pad.r));
+  const Y = v => H-pad.b - ((v-ymin)/(ymax-ymin))*(H-pad.t-pad.b);
+  // grid + y labels
+  ctx.strokeStyle="#30363d"; ctx.fillStyle="#8b949e"; ctx.font="10px monospace";
+  ctx.textAlign="right"; ctx.textBaseline="middle";
+  for(let g=0; g<=4; g++){
+    const v = ymin + (ymax-ymin)*g/4; const y=Y(v);
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(W-pad.r,y); ctx.stroke();
+    ctx.fillText(v.toFixed(3), pad.l-6, y);
+  }
+  // x labels
+  ctx.textAlign="center"; ctx.textBaseline="top";
+  [1,n].forEach(e=>{ if(n>=1){ ctx.fillText("эп "+e, X(e-1), H-pad.b+4); } });
+  // series
+  series.forEach(s=>{
+    ctx.strokeStyle=s.color; ctx.lineWidth=s.width||2; ctx.beginPath();
+    s.data.forEach((v,i)=>{ const x=X(i),y=Y(v); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+    ctx.stroke();
+  });
+  // legend
+  let lx=pad.l+6; ctx.textAlign="left"; ctx.textBaseline="top"; ctx.font="11px monospace";
+  series.forEach(s=>{ ctx.fillStyle=s.color; ctx.fillRect(lx,pad.t,lx?10:10,10);
+    ctx.fillStyle="#e6edf3"; ctx.fillText(s.name, lx+14, pad.t-1); lx += 16+s.name.length*7; });
+}
+
+function kpi(label,val,color){
+  return `<div class="kpi"><span>${label}</span><b style="color:${color||"#e6edf3"}">${val}</b></div>`;
+}
+function fmt(v,d=4){ const x=parseFloat(v); return isFinite(x)?x.toFixed(d):"–"; }
+
+async function tick(){
+  try{
+    const [csvTxt, st] = await Promise.all([
+      fetch("metrics.csv?t="+Date.now()).then(r=>r.ok?r.text():""),
+      fetch("status.json?t="+Date.now()).then(r=>r.ok?r.json():null)
+    ]).then(a=>[a[0],a[1]]);
+
+    const rows = parseCSV(csvTxt);
+    if(st){
+      const b=$("#badge"); const cls = st.status==="running"?"running":st.status==="done"?"done":"err";
+      b.className="badge "+cls;
+      b.textContent = st.status==="running"?"● ОБУЧЕНИЕ ИДЁТ":st.status==="done"?"✓ ЗАВЕРШЕНО":st.status;
+      $("#epoch").textContent = (st.epoch??"–")+"/"+(st.total_epochs??"–");
+      $("#step").textContent = st.step ?? "–";
+      $("#best").textContent = st.best_roc_auc!=null?Number(st.best_roc_auc).toFixed(4):"–";
+      $("#upd").textContent = st.updated?("обновлено "+st.updated):"";
+    }
+    drawChart($("#c1"),[
+      {name:"loss", color:"#f0883e", data:rows.map(r=>parseFloat(r.loss)).filter(isFinite)},
+      {name:"roc_auc", color:"#58a6ff", data:rows.map(r=>parseFloat(r.roc_auc)).filter(isFinite)},
+      {name:"acc", color:"#3fb950", data:rows.map(r=>parseFloat(r.acc)).filter(isFinite)},
+    ]);
+    const last = rows[rows.length-1];
+    if(last){
+      $("#kpis").innerHTML =
+        kpi("loss",fmt(last.loss)) + kpi("roc_auc",fmt(last.roc_auc),"#58a6ff") +
+        kpi("acc",fmt(last.acc),"#3fb950") + kpi("eer",fmt(last.eer)) +
+        kpi("f1",fmt(last.f1)) + kpi("real_acc",fmt(last.real_acc)) +
+        kpi("fake_acc",fmt(last.fake_acc));
+      const tb=$("#tbl tbody"); tb.innerHTML = rows.slice(-12).reverse().map(r=>
+        `<tr><td>${r.epoch}</td><td>${fmt(r.loss)}</td><td>${fmt(r.roc_auc)}</td>
+         <td>${fmt(r.acc)}</td><td>${fmt(r.eer)}</td><td>${fmt(r.f1)}</td></tr>`).join("");
+    }
+  }catch(e){ console.warn(e); }
+}
+tick(); setInterval(tick, 3000);
+</script>
+</body>
+</html>

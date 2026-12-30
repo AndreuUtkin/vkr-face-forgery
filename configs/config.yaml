@@ -1,0 +1,74 @@
+# Конфигурация ВКР. Пути правятся под среду (Colab / локально).
+
+seed: 42
+device: cuda
+output_dir: outputs
+
+data:
+  root: /content/OmniFake          # корень датасета
+  train_subdir: train
+  val_subdir: val
+  # Подмножество под Colab: сколько картинок брать
+  num_real: 20000
+  num_fake_per_gen: 2000
+  generators: []                    # пусто = все доступные; иначе список имён папок
+  face_crop: true                   # face-aware предобработка
+  face_margin: 0.3                  # отступ вокруг лица
+  face_fallback_full: true          # если лицо не найдено — брать всё изображение
+  image_size: 224                   # глобальный вход
+  local_crop_size: 224             # локальный кроп (для двухпутевой схемы)
+  num_workers: 2
+
+model:
+  backbone: convnext_small          # timm
+  pretrained: true
+  hidden_dim: 512                   # размер признаков после backbone (как в статье)
+  embed_dim: 128                    # итоговый embedding
+  dropout: 0.0
+
+loss:
+  supcon:
+    enabled: true
+    tau: 0.07
+  center:
+    enabled: true
+    lambda: 0.01
+  boundary:
+    beta: 0.99
+    init_gamma: 0.5
+
+freq:
+  enabled: true
+  spectrum_size: 224
+  log_eps: 1.0e-6
+  embed_dim: 64
+
+augment:
+  randaugment: true
+  jpeg_range: [30, 100]
+  gaussian_blur_p: 0.3
+
+train:
+  epochs: 100                       # верхняя граница; реальное число задаёт early stopping
+  batch_fake: 128
+  batch_real: 16
+  lr: 2.0e-5
+  weight_decay: 0.05
+  scheduler: cosine
+  amp: true
+  save_every: 5
+
+early_stopping:
+  enabled: true
+  monitor: roc_auc                  # метрика валидации
+  mode: max                         # max | min
+  patience: 10                      # эпох без улучшения до остановки
+  min_delta: 0.001                  # минимальный прирост, считающийся улучшением
+
+ensemble:
+  w_sem: 1.0
+  w_freq: 0.5
+
+eval:
+  metrics: [acc, ap, roc_auc, eer, f1]
+  report_real_fake: true

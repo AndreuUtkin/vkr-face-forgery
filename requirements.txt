@@ -1,0 +1,21 @@
+# Core
+torch>=2.1
+torchvision>=0.16
+timm>=0.9
+numpy>=1.24
+scipy>=1.11
+scikit-learn>=1.3
+pandas>=2.0
+PyYAML>=6.0
+tqdm>=4.66
+Pillow>=10.0
+opencv-python-headless>=4.8
+matplotlib>=3.7
+
+# Data / weights
+huggingface_hub>=0.23
+gdown>=5.1
+
+# Face detection (выбрать одно)
+facenet-pytorch>=2.5
+# insightface>=0.7
