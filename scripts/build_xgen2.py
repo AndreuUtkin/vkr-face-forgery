@@ -84,7 +84,11 @@ def main():
         dst = os.path.join(a.out, "data", split, cls, f"{len(rows_out):07d}.jpg")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if not os.path.exists(dst):
-            os.symlink(os.path.abspath(src), dst)
+            try:
+                os.symlink(os.path.abspath(src), dst)
+            except OSError:
+                import shutil
+                shutil.copyfile(src, dst)
         rows_out.append([os.path.join("data", split, cls, os.path.basename(dst)),
                          int(r["label"]), "xgen2", cls, split])
 

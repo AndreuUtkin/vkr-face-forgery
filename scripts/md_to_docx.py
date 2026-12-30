@@ -1,7 +1,9 @@
-"""Конвертер Markdown -> DOCX (python-docx) для отчёта с рисунками и таблицами.
+"""Конвертер Markdown -> DOCX (python-docx) для отчёта с рисунками, таблицами и формулами.
 
 Поддерживает: заголовки #..####, абзацы, списки (-, 1.), таблицы (|..|),
-изображения ![alt](path), **жирный**, > цитаты, --- разделители.
+изображения ![alt](path), **жирный**, > цитаты, --- разделители,
+формулы LaTeX: инлайн $...$ и выносные $$...$$ (конвертируются в нативные
+формулы Word OMML через latex2mathml + MML2OMML.XSL).
 
     python scripts/md_to_docx.py ОТЧЁТ_предварительный.md ОТЧЁТ_предварительный.docx
 """
@@ -16,14 +18,92 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Cm, Pt, RGBColor
 
 
+# --------------------------- формулы LaTeX -> OMML ---------------------------
+def _find_xsl():
+    cands = [
+        r"C:\Program Files\Microsoft Office\Office14\MML2OMML.XSL",
+        r"C:\Program Files\Microsoft Office\root\Office16\MML2OMML.XSL",
+        r"C:\Program Files (x86)\Microsoft Office\root\Office16\MML2OMML.XSL",
+        r"C:\Program Files\Microsoft Office\Office15\MML2OMML.XSL",
+        r"C:\Program Files (x86)\Microsoft Office\Office14\MML2OMML.XSL",
+        "/usr/share/libreoffice/share/xslt_mathml2omml/MML2OMML.XSL",
+        "/usr/lib/libreoffice/share/xslt_mathml2omml/MML2OMML.XSL",
+    ]
+    for c in cands:
+        if os.path.exists(c):
+            return c
+    return None
+
+
+_XSLT = None
+
+
+def _init_xslt():
+    global _XSLT
+    if _XSLT is not None:
+        return
+    path = _find_xsl()
+    if not path:
+        print("math: MML2OMML.XSL не найден — формулы будут как текст")
+        return
+    try:
+        from lxml import etree
+        _XSLT = etree.XSLT(etree.parse(path))
+    except Exception as e:  # noqa: BLE001
+        print("math: XSLT init failed:", e)
+
+
+def latex_omml(latex: str):
+    """LaTeX -> элемент m:oMath (OMML) для Word, либо None при ошибке."""
+    _init_xslt()
+    if _XSLT is None:
+        return None
+    try:
+        from latex2mathml.converter import convert as l2m
+        from lxml import etree
+        ml = l2m(latex.strip())
+        root = _XSLT(etree.fromstring(ml.encode("utf-8"))).getroot()
+        return root
+    except Exception as e:  # noqa: BLE001
+        print("math warn:", repr(latex[:60]), "->", e)
+        return None
+
+
+def add_display_math(doc, latex: str):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = Pt(4)
+    p.paragraph_format.space_after = Pt(4)
+    el = latex_omml(latex)
+    if el is not None:
+        p._p.append(el)
+    else:
+        r = p.add_run(latex)
+        r.italic = True
+    return p
+
+
+# --------------------------- текст/форматирование ---------------------------
 def add_runs(par, text: str):
-    """Разбирает **жирный** внутри строки."""
+    """Разбирает **жирный** и инлайн-формулы $...$ внутри строки."""
     text = re.sub(r"`([^`]+)`", r"\1", text)  # убрать code-тики
-    for i, part in enumerate(re.split(r"\*\*", text)):
-        if part == "":
+    pieces = re.split(r"(?<!\\)\$([^$]+)\$", text)
+    for j, piece in enumerate(pieces):
+        if piece == "":
             continue
-        r = par.add_run(part)
-        r.bold = (i % 2 == 1)
+        if j % 2 == 1:  # инлайн-формула
+            el = latex_omml(piece)
+            if el is not None:
+                par._p.append(el)
+            else:
+                r = par.add_run(piece)
+                r.italic = True
+            continue
+        for i, part in enumerate(re.split(r"\*\*", piece)):
+            if part == "":
+                continue
+            r = par.add_run(part)
+            r.bold = (i % 2 == 1)
 
 
 def flush_table(doc, rows):
@@ -85,6 +165,26 @@ def main():
         if in_code:
             code_buf.append(ln)
             i += 1
+            continue
+
+        # выносная формула $$ ... $$ (в т.ч. многострочная)
+        if ln.strip().startswith("$$"):
+            rest = ln.strip()[2:]
+            if rest.rstrip().endswith("$$"):
+                formula = rest.rstrip()[:-2]
+                i += 1
+            else:
+                buf = [rest]
+                i += 1
+                while i < len(lines) and not lines[i].strip().rstrip().endswith("$$"):
+                    buf.append(lines[i].strip())
+                    i += 1
+                if i < len(lines):
+                    last = lines[i].strip().rstrip()
+                    buf.append(last[:-2] if last.endswith("$$") else last)
+                    i += 1
+                formula = " ".join(x for x in buf if x)
+            add_display_math(doc, formula)
             continue
 
         # таблица

@@ -27,7 +27,7 @@ def openrl(out, n, max_side, which):
     d = os.path.join(out, "data", f"fake_{which}")
     os.makedirs(d, exist_ok=True)
     zp = hf_hub_download("OpenRL/DeepFakeFace", f"{which}.zip", repo_type="dataset",
-                         local_dir="/tmp/opencode/openrl")
+                         local_dir=".hf_cache/openrl")
     names = []
     with zipfile.ZipFile(zp) as z:
         names = [x for x in z.namelist() if x.lower().endswith((".jpg", ".jpeg", ".png"))][:n]

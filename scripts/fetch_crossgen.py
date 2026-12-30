@@ -12,15 +12,17 @@ from __future__ import annotations
 
 import argparse
 import csv
-import glob
 import io
 import os
 import shutil
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 from PIL import Image
-from huggingface_hub import hf_hub_download, snapshot_download
+from huggingface_hub import hf_hub_download, list_repo_files
+
+CACHE = ".hf_cache"
 
 
 def _save(b, path, max_side):
@@ -33,8 +35,9 @@ def _save(b, path, max_side):
 def celeba(out, n, max_side):
     d = os.path.join(out, "data", "real_celeba")
     os.makedirs(d, exist_ok=True)
+    loc = os.path.join(CACHE, "celeba")
     p = hf_hub_download("nielsr/CelebA-faces", "data/train-00000-of-00003.parquet",
-                        repo_type="dataset", local_dir="/tmp/opencode/celeba")
+                        repo_type="dataset", local_dir=loc)
     df = pd.read_parquet(p)
     col = "image" if "image" in df.columns else df.columns[0]
     rows, i = [], 0
@@ -47,7 +50,6 @@ def celeba(out, n, max_side):
         i += 1
         if i >= n:
             break
-    shutil.rmtree("/tmp/opencode/celeba", ignore_errors=True)
     print("celeba real:", i)
     return rows
 
@@ -55,12 +57,19 @@ def celeba(out, n, max_side):
 def tpdne(out, n, max_side):
     d = os.path.join(out, "data", "fake_stylegan2")
     os.makedirs(d, exist_ok=True)
-    src = snapshot_download("javi22/this-person-does-not-exist-10k",
-                            repo_type="dataset", allow_patterns=["*.jpg"],
-                            local_dir="/tmp/opencode/tpdne")
-    files = sorted(glob.glob(os.path.join(src, "**", "*.jpg"), recursive=True))[:n]
+    loc = os.path.join(CACHE, "tpdne")
+    all_files = sorted(f for f in list_repo_files("javi22/this-person-does-not-exist-10k",
+                                                  repo_type="dataset") if f.lower().endswith(".jpg"))
+    files = all_files[:n]
+
+    def _dl(f):
+        return hf_hub_download("javi22/this-person-does-not-exist-10k", f,
+                               repo_type="dataset", local_dir=loc)
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        paths = list(ex.map(_dl, files))
     rows = []
-    for i, f in enumerate(files):
+    for i, f in enumerate(paths):
         im = Image.open(f).convert("RGB")
         if max_side and max(im.size) > max_side:
             im.thumbnail((max_side, max_side), Image.BICUBIC)
@@ -76,7 +85,7 @@ def openrl(out, n, max_side, which):
     d = os.path.join(out, "data", f"fake_{which}")
     os.makedirs(d, exist_ok=True)
     zp = hf_hub_download("OpenRL/DeepFakeFace", f"{which}.zip", repo_type="dataset",
-                         local_dir="/tmp/opencode/openrl")
+                         local_dir=os.path.join(CACHE, "openrl"))
     rows = []
     with zipfile.ZipFile(zp) as z:
         names = [n_ for n_ in z.namelist() if n_.lower().endswith((".jpg", ".jpeg", ".png"))][:n]

@@ -142,6 +142,7 @@ def main():
 
     # 6) схема пайплайна (face-crop НЕ используется; частотная ветвь берёт СЫРОЕ изображение)
     fig, ax = plt.subplots(figsize=(10, 4.4)); ax.axis("off")
+    ax.set_xlim(0, 9.2); ax.set_ylim(0, 4.1)
     def box(x, y, w, h, t, c="#eef3fb", fs=8.5):
         ax.add_patch(plt.Rectangle((x, y), w, h, fc=c, ec="k")); ax.text(x+w/2, y+h/2, t, ha="center", va="center", fontsize=fs)
     def arr(a, b): ax.annotate("", xy=b, xytext=a, arrowprops=dict(arrowstyle="->", lw=1.2))
