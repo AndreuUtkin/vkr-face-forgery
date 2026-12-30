@@ -1,10 +1,21 @@
 {
   "faces_v2": {"test_auc": 0.9999, "acc": 0.9946, "real_acc": 0.9934, "fake_acc": 0.9958,
                "eer": 0.005, "tpr_fpr1": 0.9978, "ci": [0.9998, 0.9999], "n_test": 10000},
+  "faces_inet": {"in_domain_val_auc": 0.9999,
+                 "note": "ImageNet->лица без Hemg: in-domain как у warm-start => warm-start не рычаг"},
   "hemg_base_faces": {"test_auc": 0.3705, "acc": 0.4985},
   "linear_probe": {"test_auc": 0.9646, "acc": 0.9017, "real_acc": 0.8962, "fake_acc": 0.9072},
-  "freq2": {"test_auc": 0.7476, "val_auc": 0.7753},
-  "stack": {"test_auc": 0.9999, "acc": 0.9945, "lr_w_sem": 6.213, "lr_w_freq": 0.384},
+  "freq2v2": {"val_auc": 0.9779, "note": "high-pass+DCT+FFT+радиальный, 4x4 пулинг, поканальная норм."},
+  "stack_indomain": {"test_auc": 0.9999, "lr_w_sem": 6.213, "lr_w_freq": 0.384},
+  "cross_generator": {
+    "real": "CelebA",
+    "thr_from_val": 0.6392,
+    "stylegan2": {"sem": 0.5832, "freq": 1.0000, "ens": 1.0000},
+    "text2img_diffusion": {"sem": 0.1558, "freq": 1.0000, "ens": 0.9983},
+    "insight_faceswap": {"sem": 0.2407, "freq": 1.0000, "ens": 0.9979}
+  },
+  "control_freq_domain": {"celeba_real_vs_rajufaces_real_auc": 0.2180,
+                          "note": "не ~1.0 => freq ловит синтетичность, а не источник"},
   "robustness": {"none": 0.9999, "jpeg90": 0.9996, "jpeg70": 0.9979, "jpeg50": 0.9926,
                  "resize": 0.9990, "blur": 0.9991},
   "forgetting_hemg_auc": 0.0152,
