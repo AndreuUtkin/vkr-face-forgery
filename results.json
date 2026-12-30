@@ -1,25 +1,31 @@
 {
-  "faces_v2": {"test_auc": 0.9999, "acc": 0.9946, "real_acc": 0.9934, "fake_acc": 0.9958,
+  "faces_v2": {"in_domain_test_auc": 0.9999, "acc": 0.9946, "real_acc": 0.9934, "fake_acc": 0.9958,
                "eer": 0.005, "tpr_fpr1": 0.9978, "ci": [0.9998, 0.9999], "n_test": 10000},
-  "faces_inet": {"in_domain_val_auc": 0.9999,
-                 "note": "ImageNet->лица без Hemg: in-domain как у warm-start => warm-start не рычаг"},
+  "warm_start_ablation": {
+    "faces_v2_warmstart": {"in_domain_auc": 0.9999},
+    "faces_inet_from_imagenet": {"in_domain_auc": 0.9999,
+      "cross_sem_auc": {"insight": 0.4250, "stylegan2": 0.4850, "text2img": 0.2217}},
+    "conclusion": "warm-start не рычаг: старт с ImageNet даёт тот же in-domain и так же падает на кросс-ген"
+  },
   "hemg_base_faces": {"test_auc": 0.3705, "acc": 0.4985},
   "linear_probe": {"test_auc": 0.9646, "acc": 0.9017, "real_acc": 0.8962, "fake_acc": 0.9072},
-  "freq2v2": {"val_auc": 0.9779, "note": "high-pass+DCT+FFT+радиальный, 4x4 пулинг, поканальная норм."},
-  "stack_indomain": {"test_auc": 0.9999, "lr_w_sem": 6.213, "lr_w_freq": 0.384},
-  "cross_generator": {
-    "real": "CelebA",
-    "thr_from_val": 0.6392,
-    "stylegan2": {"sem": 0.5832, "freq": 1.0000, "ens": 1.0000},
-    "text2img_diffusion": {"sem": 0.1558, "freq": 1.0000, "ens": 0.9983},
-    "insight_faceswap": {"sem": 0.2407, "freq": 1.0000, "ens": 0.9979}
+  "freq2v2": {"val_auc": 0.9779, "note": "4x4 пулинг + поканальная нормировка"},
+  "cross_generator_harmonized": {
+    "note": "ЕДИНАЯ обработка для train/val/test: center-crop квадрат -> resize 256 BICUBIC -> JPEG q92 (scripts/harmonize.py). Порог из val.",
+    "rows": [
+      {"real": "RajuFace-test", "fake": "stylegan2", "sem_auc": 0.9515, "freq_auc": 0.6384},
+      {"real": "RajuFace-test", "fake": "faceswap(insight)", "sem_auc": 0.7475, "freq_auc": 0.3657},
+      {"real": "RajuFace-test", "fake": "diffusion(text2img)", "sem_auc": 0.6438, "freq_auc": 0.3623},
+      {"real": "CelebA", "fake": "stylegan2", "sem_auc": 0.7777, "freq_auc": 0.4413},
+      {"real": "CelebA", "fake": "faceswap(insight)", "sem_auc": 0.2731, "freq_auc": 0.1876},
+      {"real": "CelebA", "fake": "diffusion(text2img)", "sem_auc": 0.2067, "freq_auc": 0.1824}
+    ],
+    "conclusion": "ни семантика, ни частотная ветвь не обобщаются на невиданные генераторы; прежний 'freq 1.000' был артефактом обработки/источника (после гармонизации freq=0.19..0.64)"
   },
-  "control_freq_domain": {"celeba_real_vs_rajufaces_real_auc": 0.2180,
-                          "note": "не ~1.0 => freq ловит синтетичность, а не источник"},
   "robustness": {"none": 0.9999, "jpeg90": 0.9996, "jpeg70": 0.9979, "jpeg50": 0.9926,
                  "resize": 0.9990, "blur": 0.9991},
   "forgetting_hemg_auc": 0.0152,
-  "cost": {"semantic_dual": {"params_m": 28.8, "flops_g": 4.55, "vram_mb": 131, "ms": 15.4},
+  "cost": {"semantic_dual": {"params_m": 28.8, "flops_g": 4.55, "ms": 15.4},
            "semantic_single": {"params_m": 28.54, "flops_g": 2.27},
-           "frequency": {"params_m": 0.06, "flops_g": 0.13, "vram_mb": 244, "ms": 0.9}}
+           "frequency_v2": {"params_m": 0.26, "flops_g": 0.13, "ms_cpu": 3.2}}
 }
