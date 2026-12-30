@@ -52,11 +52,30 @@ def mtcnn_crop(img: Image.Image, margin: float, device: str) -> Image.Image:
 
 
 # --------------------------- transforms ---------------------------
+def _jpeg_aug(im, q):
+    import io as _io
+    b = _io.BytesIO(); im.convert("RGB").save(b, "JPEG", quality=q); b.seek(0)
+    return Image.open(b).convert("RGB")
+
+
+def _resize_aug(im):
+    import random as _r
+    w, h = im.size; s = _r.uniform(0.5, 0.85)
+    im2 = im.resize((max(8, int(w * s)), max(8, int(h * s))), Image.BICUBIC)
+    return im2.resize((w, h), Image.BICUBIC)
+
+
 def build_transforms(image_size: int, local_crop_size: int, train: bool):
     mean = [0.485, 0.456, 0.406]
     std = [0.229, 0.224, 0.225]
     if train:
-        aug = [T.RandAugment(num_ops=2, magnitude=9)]
+        import random as _r
+        aug = [
+            T.RandAugment(num_ops=2, magnitude=9),
+            T.RandomApply([T.Lambda(lambda im: _jpeg_aug(im, _r.randint(30, 100)))], p=0.5),
+            T.RandomApply([T.GaussianBlur(5, sigma=(0.1, 2.0))], p=0.3),
+            T.RandomApply([T.Lambda(_resize_aug)], p=0.25),
+        ]
         g = T.Compose([T.Resize(image_size, interpolation=T.InterpolationMode.BICUBIC),
                        T.CenterCrop(image_size), *aug, T.ToTensor(), T.Normalize(mean, std)])
         l = T.Compose([T.RandomResizedCrop(local_crop_size, scale=(0.3, 1.0)), *aug,
