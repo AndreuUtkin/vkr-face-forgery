@@ -22,6 +22,14 @@
     ],
     "conclusion": "ни семантика, ни частотная ветвь не обобщаются на невиданные генераторы; прежний 'freq 1.000' был артефактом обработки/источника (после гармонизации freq=0.19..0.64)"
   },
+  "multiclass_prototype": {
+    "model": "runs/multi_fs/best.pt",
+    "approach": "CE по генераторам (real+rajugan+stylegan2+diffusion) + uniformity; open-set скор = 1-P(real)",
+    "train_reals": ["RajuFace(FFHQ)", "CelebA"],
+    "holdout": "faceswap",
+    "test_auc_real_vs_faceswap": 0.9781,
+    "note": "в отличие от бинарной faces_v2 (0.24-0.75 на faceswap) мультикласс+мульти-генератор даёт 0.978"
+  },
   "robustness": {"none": 0.9999, "jpeg90": 0.9996, "jpeg70": 0.9979, "jpeg50": 0.9926,
                  "resize": 0.9990, "blur": 0.9991},
   "forgetting_hemg_auc": 0.0152,
